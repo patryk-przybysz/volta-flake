@@ -13,13 +13,14 @@ if [[ ! -f "$agent_src/CMakeLists.txt" || ! -f "$proto_src/volta.proto" ]]; then
   exit 2
 fi
 
-output_dir=${1:-"$agent_src/build"}
+build_image=${VOLTA_BUILD_IMAGE:-debian:trixie-slim}
+output_dir=${1:-"$agent_src/build${VOLTA_OUTPUT_SUFFIX:-}"}
 mkdir -p "$output_dir"
 output_dir=$(cd "$output_dir" && pwd)
 
-# Build against Debian's own compiler, glibc and development libraries. A
+# Build in the target distro, using its compiler, glibc and libraries. A
 # normal nixpkgs build would embed /nix/store paths in the ELF interpreter and
-# RUNPATH, which makes the resulting binary unusable on a Debian host.
+# RUNPATH, which makes the resulting binary unusable on the target system.
 docker run --rm \
   --volume "$agent_src:/workspace/agent:ro" \
   --volume "$proto_src:/workspace/proto:ro" \
@@ -28,7 +29,7 @@ docker run --rm \
   --env HOST_GID="$(id -g)" \
   --env DEBIAN_FRONTEND=noninteractive \
   --workdir /workspace/agent \
-  debian:trixie-slim \
+  "$build_image" \
   bash -euo pipefail -c '
     apt-get update -qq
     apt-get install -y -qq --no-install-recommends \
@@ -71,4 +72,4 @@ docker run --rm \
     chown "$HOST_UID:$HOST_GID" /output/*.deb
   '
 
-printf 'Debian 13 package(s) written to %s\n' "$output_dir"
+printf 'Package(s) built in %s and written to %s\n' "$build_image" "$output_dir"
